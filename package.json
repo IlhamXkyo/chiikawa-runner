@@ -1,0 +1,15 @@
+{
+  "name": "chiikawa-runner",
+  "version": "1.1.0",
+  "description": "Non-commercial fan-made 3-lane endless runner game built with HTML5 Canvas and Web Audio API.",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "npx --yes serve .",
+    "test": "node --test tests/*.test.mjs",
+    "check": "node --check js/logic.js && node --check js/audio.js && node --check js/main.js && node --check js/select.js && node --check js/game.js"
+  }
+}

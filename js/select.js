@@ -83,13 +83,28 @@ function selectCharacter(character, cardElement) {
     cardElement.classList.add('selected');
     selectedCharacter = character;
     
-    // Update text
+    // Update text safely without innerHTML
     const charData = CHARACTERS[character];
-    selectedText.innerHTML = `Kamu memilih <span style="color: ${charData.color}; font-weight: 900;">${charData.name}</span>! <br><small>Memuat game...</small>`;
+    selectedText.replaceChildren();
+    selectedText.appendChild(document.createTextNode('Kamu memilih '));
+    const nameSpan = document.createElement('span');
+    nameSpan.style.color = charData.color;
+    nameSpan.style.fontWeight = '900';
+    nameSpan.textContent = charData.name;
+    selectedText.appendChild(nameSpan);
+    selectedText.appendChild(document.createTextNode('!'));
+    selectedText.appendChild(document.createElement('br'));
+    const loading = document.createElement('small');
+    loading.textContent = 'Memuat game...';
+    selectedText.appendChild(loading);
     
     // Save to session storage
-    sessionStorage.setItem('selectedCharacter', character);
-    sessionStorage.setItem('characterData', JSON.stringify(charData));
+    try {
+        sessionStorage.setItem('selectedCharacter', character);
+        sessionStorage.setItem('characterData', JSON.stringify(charData));
+    } catch {
+        // Ignore storage errors
+    }
     
     // Play selection sound effect
     playSelectSound();

@@ -43,6 +43,9 @@ let coins = 0;
 let gameSpeed = CONFIG.BASE_SPEED;
 let animationId = null;
 let lastTime = 0;
+let gameOverSoundTimer = null;
+let obstacleSpawnTimer = 0;
+let coinSpawnTimer = 0;
 
 // Player
 let player = {
@@ -118,11 +121,20 @@ function resizeCanvas() {
 }
 
 function loadCharacter() {
-    const characterData = sessionStorage.getItem('characterData');
+    let characterData = null;
+    try {
+        characterData = sessionStorage.getItem('characterData');
+    } catch {
+        characterData = null;
+    }
     if (characterData) {
-        player.character = JSON.parse(characterData);
-    } else {
-        // Default to Chiikawa
+        try {
+            player.character = JSON.parse(characterData);
+        } catch {
+            player.character = null;
+        }
+    }
+    if (!player.character) {
         player.character = {
             name: 'CHIIKAWA',
             emoji: '🍙',
@@ -141,7 +153,11 @@ function loadCharacter() {
     // Update high score
     const highScoreValue = document.getElementById('highScoreValue');
     if (highScoreValue) {
-        highScoreValue.textContent = localStorage.getItem('chiikawaHighScore') || '0';
+        try {
+            highScoreValue.textContent = localStorage.getItem('chiikawaHighScore') || '0';
+        } catch {
+            highScoreValue.textContent = '0';
+        }
     }
 }
 
@@ -296,9 +312,19 @@ function handleTouchEnd(e) {
 // UI SETUP
 // ========================================
 function setupUI() {
-    // Pause button
+    // Pause & Mute buttons
     const pauseBtn = document.getElementById('pauseBtn');
     pauseBtn.addEventListener('click', togglePause);
+
+    const muteBtn = document.getElementById('muteBtn');
+    if (muteBtn) {
+        muteBtn.addEventListener('click', () => {
+            if (typeof audioSystem === 'undefined') return;
+            audioSystem.init();
+            const isMuted = audioSystem.toggleMute();
+            muteBtn.textContent = isMuted ? '🔇' : '🔊';
+        });
+    }
     
     // Resume button
     const resumeBtn = document.getElementById('resumeBtn');
@@ -410,11 +436,17 @@ function startGame() {
     gameState = STATE.PLAYING;
     document.getElementById('startScreen').classList.add('hidden');
     
+    if (gameOverSoundTimer !== null) {
+        clearTimeout(gameOverSoundTimer);
+        gameOverSoundTimer = null;
+    }
     // Reset game variables
     score = 0;
     coins = 0;
     gameSpeed = CONFIG.BASE_SPEED;
     frameCount = 0;
+    obstacleSpawnTimer = 0;
+    coinSpawnTimer = 0;
     obstacles = [];
     coinItems = [];
     particles = [];
@@ -439,35 +471,45 @@ function restartGame() {
 }
 
 function update(deltaTime) {
-    frameCount++;
+    // Normalize deltaTime relative to 60 FPS so speed stays consistent on 60Hz/120Hz/144Hz monitors.
+    const clampedMs = Math.min(Math.max(deltaTime || 16.67, 1), 50);
+    const dtScale = clampedMs / 16.67;
+
+    frameCount += dtScale;
     
     // Increase speed gradually
-    gameSpeed = Math.min(CONFIG.MAX_SPEED, gameSpeed + CONFIG.SPEED_INCREMENT);
+    gameSpeed = Math.min(CONFIG.MAX_SPEED, gameSpeed + CONFIG.SPEED_INCREMENT * dtScale);
     
     // Update score
-    score += Math.floor(gameSpeed / 10);
+    score += Math.floor((gameSpeed / 10) * dtScale);
     
     // Update player
-    updatePlayer();
+    updatePlayer(dtScale);
     
-    // Spawn obstacles
-    if (frameCount % Math.floor(CONFIG.SPAWN_RATE / (gameSpeed / CONFIG.BASE_SPEED)) === 0) {
+    // Spawn obstacles using accumulated scaled time
+    obstacleSpawnTimer += dtScale;
+    const obsThreshold = CONFIG.SPAWN_RATE / (gameSpeed / CONFIG.BASE_SPEED);
+    if (obstacleSpawnTimer >= obsThreshold) {
+        obstacleSpawnTimer = 0;
         spawnObstacle();
     }
     
-    // Spawn coins
-    if (frameCount % Math.floor(CONFIG.COIN_SPAWN_RATE / (gameSpeed / CONFIG.BASE_SPEED)) === 0) {
+    // Spawn coins using accumulated scaled time
+    coinSpawnTimer += dtScale;
+    const coinThreshold = CONFIG.COIN_SPAWN_RATE / (gameSpeed / CONFIG.BASE_SPEED);
+    if (coinSpawnTimer >= coinThreshold) {
+        coinSpawnTimer = 0;
         spawnCoin();
     }
     
     // Update obstacles
-    updateObstacles();
+    updateObstacles(dtScale);
     
     // Update coins
-    updateCoins();
+    updateCoins(dtScale);
     
     // Update particles
-    updateParticles();
+    updateParticles(dtScale);
     
     // Check collisions
     checkCollisions();
@@ -476,10 +518,10 @@ function update(deltaTime) {
     updateUI();
     
     // Update background
-    backgroundOffset += gameSpeed;
+    backgroundOffset += gameSpeed * dtScale;
 }
 
-function updatePlayer() {
+function updatePlayer(dtScale = 1) {
     const now = Date.now();
     
     // Update jump
@@ -504,9 +546,9 @@ function updatePlayer() {
         }
     }
     
-    // Smooth lane transition
+    // Smooth lane transition scaled by frame step
     const targetX = getLaneX(player.lane);
-    player.x += (targetX - player.x) * 0.2;
+    player.x += (targetX - player.x) * Math.min(1, 0.2 * dtScale);
 }
 
 function spawnObstacle() {
@@ -563,10 +605,10 @@ function spawnCoin() {
     }
 }
 
-function updateObstacles() {
+function updateObstacles(dtScale = 1) {
     for (let i = obstacles.length - 1; i >= 0; i--) {
         const obs = obstacles[i];
-        obs.y += gameSpeed;
+        obs.y += gameSpeed * dtScale;
         
         // Remove if off screen
         if (obs.y > canvas.height + 200) {
@@ -575,11 +617,11 @@ function updateObstacles() {
     }
 }
 
-function updateCoins() {
+function updateCoins(dtScale = 1) {
     for (let i = coinItems.length - 1; i >= 0; i--) {
         const coin = coinItems[i];
-        coin.y += gameSpeed;
-        coin.rotation += 0.1;
+        coin.y += gameSpeed * dtScale;
+        coin.rotation += 0.1 * dtScale;
         
         // Remove if off screen
         if (coin.y > canvas.height + 100) {
@@ -588,14 +630,14 @@ function updateCoins() {
     }
 }
 
-function updateParticles() {
+function updateParticles(dtScale = 1) {
     for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
-        p.x += p.vx;
-        p.y += p.vy;
-        p.vy += 0.5; // Gravity
-        p.life -= 0.02;
-        p.alpha = p.life;
+        p.x += p.vx * dtScale;
+        p.y += p.vy * dtScale;
+        p.vy += 0.5 * dtScale;
+        p.life -= 0.02 * dtScale;
+        p.alpha = Math.max(0, p.life);
         
         if (p.life <= 0) {
             particles.splice(i, 1);
@@ -675,16 +717,29 @@ function rectIntersect(r1, r2) {
 function gameOver() {
     gameState = STATE.GAME_OVER;
     playSound('hit');
-    setTimeout(() => playSound('gameOver'), 300);
+    if (gameOverSoundTimer !== null) clearTimeout(gameOverSoundTimer);
+    gameOverSoundTimer = setTimeout(() => {
+        gameOverSoundTimer = null;
+        playSound('gameOver');
+    }, 300);
     stopMusic();
     
-    // Check high score
-    const currentHigh = parseInt(localStorage.getItem('chiikawaHighScore') || '0');
-    const totalScore = score + (coins * 50);
+    // Coin bonuses (+50 each) are already accumulated into score during pickup.
+    let currentHigh = 0;
+    try {
+        currentHigh = Math.max(0, parseInt(localStorage.getItem('chiikawaHighScore') || '0', 10) || 0);
+    } catch {
+        currentHigh = 0;
+    }
+    const totalScore = score;
     const isNewRecord = totalScore > currentHigh;
     
     if (isNewRecord) {
-        localStorage.setItem('chiikawaHighScore', totalScore.toString());
+        try {
+            localStorage.setItem('chiikawaHighScore', totalScore.toString());
+        } catch {
+            // Ignore storage errors
+        }
     }
     
     // Show game over screen

@@ -41,12 +41,14 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
     
-    // Try to autoplay music on first interaction
+    // Try to unlock suspended AudioContext on first user interaction
     document.addEventListener('click', () => {
-        if (typeof audioSystem !== 'undefined' && !audioSystem.isInitialized) {
+        if (typeof audioSystem !== 'undefined') {
             audioSystem.init();
-            audioSystem.resume();
-            audioSystem.startMusic();
+            if (audioSystem.context && audioSystem.context.state === 'suspended') {
+                audioSystem.resume();
+                audioSystem.startMusic();
+            }
         }
     }, { once: true });
 });
@@ -71,7 +73,12 @@ function updateMusicIcon(isMuted) {
  */
 function loadHighScore() {
     const highScoreDisplay = document.getElementById('highScoreDisplay');
-    const highScore = localStorage.getItem('chiikawaHighScore') || '0';
+    let highScore = '0';
+    try {
+        highScore = localStorage.getItem('chiikawaHighScore') || '0';
+    } catch {
+        highScore = '0';
+    }
     
     if (highScoreDisplay) {
         highScoreDisplay.textContent = highScore;
@@ -95,17 +102,22 @@ function navigateToSelect() {
  * Get high score
  */
 function getHighScore() {
-    return parseInt(localStorage.getItem('chiikawaHighScore') || '0');
+    try {
+        return Math.max(0, parseInt(localStorage.getItem('chiikawaHighScore') || '0', 10) || 0);
+    } catch {
+        return 0;
+    }
 }
 
-/**
- * Set high score
- */
 function setHighScore(score) {
     const currentHigh = getHighScore();
     if (score > currentHigh) {
-        localStorage.setItem('chiikawaHighScore', score.toString());
-        return true; // New record
+        try {
+            localStorage.setItem('chiikawaHighScore', score.toString());
+        } catch {
+            // Ignore storage errors
+        }
+        return true;
     }
     return false;
 }

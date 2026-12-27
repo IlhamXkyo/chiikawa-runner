@@ -1021,3 +1021,22 @@ html, body {
         display: none;
     }
 }
+
+.score-value,
+.coin-value,
+.hs-value,
+.stat-number,
+.high-score-value {
+    font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .character-float,
+    .cloud,
+    .play-button,
+    .character-card,
+    .overlay-screen {
+        animation: none !important;
+        transition: none !important;
+    }
+}
